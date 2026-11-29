@@ -8,10 +8,15 @@ struct NODE
 {
 	CVector pos;		  // 2D position of the node
 	list<CONNECTION> conlist;	  // list of connections
+
+	float costSoFar;
+	int nConnection;
+	bool open;
+	bool closed;
 };
 class CMyGame : public CGame
 {
-	CSprite m_npc;					// Ross
+	CSprite m_ross;					// Ross
 	CSprite m_guard;				// Guard
 	CSpriteList m_tiles;			// Tiles
 	CSpriteList m_nodes;			// Nodes
@@ -19,6 +24,7 @@ class CMyGame : public CGame
 	static char* m_tileLayout[12];	// Tiles layout
 
 	list<CVector> m_waypoints;
+	list<CVector> m_guardWaypoints;
 
 	vector<NODE> m_graph;
 
@@ -32,6 +38,8 @@ class CMyGame : public CGame
 	CVector m_guardLastKnownPosition;
 	bool m_guardCanSeeRoss = false;
 	bool m_guardReturnToPatrol = false;
+	bool m_guardPathCreated = false;
+	CVector m_guardPathTarget;
 	int m_currentAnimation = -1;
 
 public:

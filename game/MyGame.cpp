@@ -4,28 +4,101 @@
 bool Intersection(CVector a, CVector b, CVector c, CVector d, float& k1, float& k2);
 bool Intersection(CVector a, CVector b, CVector c, CVector d);
 
+//Dijkstra Algorithm
 bool PathFind(vector<NODE>& graph, int nStart, int nGoal, vector<int>& path)
 {
-	path.push_back(nStart);
-	path.push_back(nGoal);
-	return true;
+	path.clear();
+
+	for (int i = 0; i < graph.size(); i++)
+	{
+		graph[i].costSoFar = FLT_MAX;
+		graph[i].nConnection = -1;
+		graph[i].open = false;
+		graph[i].closed = false;
+	}
+
+		list<int> open;
+		graph[nStart].costSoFar = 0;
+		graph[nStart].open = true;
+		open.push_back(nStart);
+
+		bool foundGoal = false;
+
+		while (!open.empty())
+		{
+			int current = *min_element(open.begin(), open.end(), [&graph](int a, int b)
+				{
+					return graph[a].costSoFar < graph[b].costSoFar;
+				});
+
+			open.remove(current);
+			graph[current].open = false;
+
+			if (current == nGoal)
+			{
+				foundGoal = true;
+				break;
+			}
+			graph[current].closed = true;
+
+			for (auto connection : graph[current].conlist)
+			{
+				int next = connection.nEnd;
+
+				if (graph[next].closed)
+					continue;
+
+				float newCost = graph[current].costSoFar + connection.cost;
+
+				if (newCost < graph[next].costSoFar)
+				{
+					graph[next].costSoFar = newCost;
+					graph[next].nConnection = current;
+
+					if (!graph[next].open)
+					{
+						graph[next].open = true;
+						open.push_back(next);
+					}
+				}
+			}
+		}
+
+		if (!foundGoal)
+			return false;
+
+		int current = nGoal;
+
+		while (current != nStart)
+		{
+			path.push_back(current);
+			current = graph[current].nConnection;
+		}
+
+		path.push_back(nStart);
+		reverse(path.begin(), path.end());
+
+		return true;
+
 }
+
+
 #pragma warning (disable: 4244)
 float Coords[][2] = {
-	{ 352, 160 },
-	{ 480, 160 },
+	{ 352, 110 },
+	{ 544, 220 },
 	{ 608, 288 },
 	{ 608, 96 },
 	{ 992, 288 },
-	{ 912, 96 },
+	{ 1056, 96 },
 	{ 992, 160 },
 	{ 1184, 160 },
 	{ 992, 480 },
 	{ 1184, 480 },
 	{ 1184, 672 },
 	{ 800, 672 },
-	{ 736, 480 },
-	{ 544, 480 },
+	{ 736, 416 },
+	{ 544, 416 },
 	{ 512, 672 },
 	{ 96, 672 },
 	{ 96, 416 },
@@ -33,29 +106,24 @@ float Coords[][2] = {
 };
 
 int Connections[][2] = {
-	{ 0, 1 },
 	{ 0, 17 },
 	{ 1, 2 },
 	{ 1, 3 },
 	{ 2, 3 },
 	{ 2, 4 },
-	{ 3, 5 },
-	{ 4, 5 },
 	{ 4, 6 },
-	{ 4, 8 },
-	{ 5, 6 },
+	{ 5, 7 },
 	{ 6, 7 },
 	{ 7, 9 },
 	{ 8, 9 },
+	{8, 12 },
 	{ 9, 10 },
 	{ 10, 11 },
-	{ 11, 12 },
 	{ 11, 14 },
 	{ 12, 13 },
-	{ 13, 14 },
+	{ 13, 17 },
 	{ 14, 15 },
 	{ 15, 16 },
-	{ 16, 17 },
 };
 
 char* CMyGame::m_tileLayout[12] =
@@ -64,7 +132,7 @@ char* CMyGame::m_tileLayout[12] =
 	"X     X   X   XX   X",
 	"X  X  XX  X   X    X" ,
 	"X XX            XX X",
-	"X     X         X  X",
+	"X               X  X",
 	"X  XX  XXXXXXXXXXX X",
 	"X  XX              X",
 	"X    XXXXXXXX      X",
@@ -73,9 +141,37 @@ char* CMyGame::m_tileLayout[12] =
 	"X                  X",
 	"XXXXXXXXXXXXXXXXXXXX",
 };
+bool LineBlockedByWall(CVector start, CVector end, char* tileLayout[12])
+{
+	for (int y = 0; y < 12; y++)
+	{
+		for (int x = 0; x < 20; x++)
+		{
+			if (tileLayout[y][x] == 'X')
+			{
+				float left = x * 64.0f;
+				float right = left + 64.0f;
+				float bottom = y * 64.0f;
+				float top = bottom + 64.0f;
+
+				CVector p1(left, bottom);
+				CVector p2(right, bottom);
+				CVector p3(right, top);
+				CVector p4(left, top);
+
+				if (Intersection(start, end, p1, p2) || Intersection(start, end, p2, p3) || Intersection(start, end, p3, p4) || Intersection(start, end, p4, p1))
+				{
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
+}
 
 CMyGame::CMyGame(void) :
-	m_npc(544, 96, 64, 64, 0),
+	m_ross(544, 96, 64, 64, 0),
 	m_guard(992, 288, 64, 64, 0),
 	m_background(640, 384, "Area51Background.png", CColor::White(), 0)
 {
@@ -84,11 +180,11 @@ CMyGame::CMyGame(void) :
 	m_left = false;
 	m_right = false;
 
-	m_npc.LoadAnimation("Ross.png", "walkRight", CSprite::Sheet(4, 2).Row(1).From(0).To(1));
-	m_npc.LoadAnimation("Ross.png", "walkLeft", CSprite::Sheet(4, 2).Row(1).From(2).To(3));
-	m_npc.LoadAnimation("Ross.png", "idle", CSprite::Sheet(4, 2).Row(0).From(0).To(1));
-	m_npc.LoadAnimation("Ross.png", "walkUp", CSprite::Sheet(4, 2).Row(0).From(2).To(2));
-	m_npc.LoadAnimation("Ross.png", "walkDown", CSprite::Sheet(4, 2).Row(0).From(3).To(3));
+	m_ross.LoadAnimation("Ross.png", "walkRight", CSprite::Sheet(4, 2).Row(1).From(0).To(1));
+	m_ross.LoadAnimation("Ross.png", "walkLeft", CSprite::Sheet(4, 2).Row(1).From(2).To(3));
+	m_ross.LoadAnimation("Ross.png", "idle", CSprite::Sheet(4, 2).Row(0).From(0).To(1));
+	m_ross.LoadAnimation("Ross.png", "walkUp", CSprite::Sheet(4, 2).Row(0).From(2).To(2));
+	m_ross.LoadAnimation("Ross.png", "walkDown", CSprite::Sheet(4, 2).Row(0).From(3).To(3));
 
 	m_guard.LoadAnimation("securityGuard.png", "guardRight", CSprite::Sheet(4, 2).Row(1).From(0).To(1));
 	m_guard.LoadAnimation("securityGuard.png", "guardLeft", CSprite::Sheet(4, 2).Row(1).From(2).To(3));
@@ -97,7 +193,7 @@ CMyGame::CMyGame(void) :
 	m_guard.LoadAnimation("securityGuard.png", "guardDown", CSprite::Sheet(4, 2).Row(0).From(3).To(3));
 
 	m_guard.SetAnimation("guardIdle", 4);
-	m_npc.SetAnimation("idle", 4);
+	m_ross.SetAnimation("idle", 4);
 
 	// create graph structure - nodes
 	for (float* coord : Coords)
@@ -108,9 +204,15 @@ CMyGame::CMyGame(void) :
 	{
 		int ind1 = conn[0];
 		int ind2 = conn[1];
+
 		NODE& node1 = m_graph[ind1];
 		NODE& node2 = m_graph[ind2];
+
+		if (LineBlockedByWall(node1.pos, node2.pos, m_tileLayout))
+			continue;
+
 		float dist = Distance(node1.pos, node2.pos);
+
 		node1.conlist.push_back(CONNECTION{ ind2, dist });
 		node2.conlist.push_back(CONNECTION{ ind1, dist });
 	}
@@ -123,6 +225,52 @@ CMyGame::CMyGame(void) :
 CMyGame::~CMyGame(void)
 {
 }
+
+int FindNearestNode(vector<NODE>& graph, CVector position)
+{
+	int nearestNode = -1;
+	float shortestDistance = FLT_MAX;
+
+	for (int i = 0; i < graph.size(); i++)
+	{
+		float distance = (graph[i].pos - position).Length();
+
+		if (distance < shortestDistance)
+		{
+			shortestDistance = distance;
+			nearestNode = i;
+		}
+	}
+	return nearestNode;
+}
+
+bool CreateGuardPath(vector<NODE>& graph, CVector guardPosition, CVector targetPosition, list<CVector>& waypoints)
+{
+	waypoints.clear();
+
+	int startNode = FindNearestNode(graph, guardPosition);
+	int goalNode = FindNearestNode(graph, targetPosition);
+
+	vector<int> path;
+
+	if (startNode == -1 || goalNode == -1)
+		return false;
+
+	if (!PathFind(graph, startNode, goalNode, path))
+		return false;
+
+	
+	for (int i = 1; i < path.size(); i++)
+	{
+		waypoints.push_back(graph[path[i]].pos);
+	}
+
+	waypoints.push_back(targetPosition);
+	
+	return true;
+	
+}
+
 
 /////////////////////////////////////////////////////
 // Per-Frame Callback Funtions (must be implemented!)
@@ -145,13 +293,13 @@ void CMyGame::OnUpdate()
 		dy *= 0.7071f;
 	}
 
-	m_npc.SetVelocity(dx * 200, dy * 200);
+	m_ross.SetVelocity(dx * 200, dy * 200);
 
 	if (dx > 0)
 	{
 		if (m_currentAnimation != 1)
 		{
-			m_npc.SetAnimation("walkRight", 8);
+			m_ross.SetAnimation("walkRight", 8);
 			m_currentAnimation = 1;
 		}
 	}
@@ -159,7 +307,7 @@ void CMyGame::OnUpdate()
 	{
 		if (m_currentAnimation != 2)
 		{
-			m_npc.SetAnimation("walkLeft", 8);
+			m_ross.SetAnimation("walkLeft", 8);
 			m_currentAnimation = 2;
 		}
 	}
@@ -167,7 +315,7 @@ void CMyGame::OnUpdate()
 	{
 		if (m_currentAnimation != 3)
 		{
-			m_npc.SetAnimation("walkUp", 4);
+			m_ross.SetAnimation("walkUp", 4);
 			m_currentAnimation = 3;
 		}
 	}
@@ -175,7 +323,7 @@ void CMyGame::OnUpdate()
 	{
 		if (m_currentAnimation != 4)
 		{
-			m_npc.SetAnimation("walkDown", 4);
+			m_ross.SetAnimation("walkDown", 4);
 			m_currentAnimation = 4;
 		}
 	}
@@ -183,17 +331,17 @@ void CMyGame::OnUpdate()
 	{
 		if (m_currentAnimation != 0)
 		{
-			m_npc.SetAnimation("idle", 4);
+			m_ross.SetAnimation("idle", 4);
 			m_currentAnimation = 0;
 		}
 	}
 
-	CVector oldPosition = m_npc.GetPosition();
+	CVector oldPosition = m_ross.GetPosition();
 
-	m_npc.Update(t);
+	m_ross.Update(t);
 
 
-	CVector newPosition = m_npc.GetPosition();
+	CVector newPosition = m_ross.GetPosition();
 
 	float x = newPosition.GetX();
 	float y = newPosition.GetY();
@@ -203,14 +351,14 @@ void CMyGame::OnUpdate()
 
 	if (x < 0 || x >= 1280 || y < 0 || y >= 768 || m_tileLayout[tileY][tileX] != ' ')
 	{
-		m_npc.SetPosition(oldPosition);
+		m_ross.SetPosition(oldPosition);
 	}
 
 	//ross is within range of guard check
 	float detectionRange = 250.0f;
 	float catchDistance = 40.0f;
 
-	CVector distanceToRoss = m_npc.GetPosition() - m_guard.GetPosition();
+	CVector distanceToRoss = m_ross.GetPosition() - m_guard.GetPosition();
 
 	// guard can only spot ross when he's in front of him NOT behind (visability cone)
 	CVector guardDirection = Normalise(m_guard.GetVelocity());
@@ -221,7 +369,7 @@ void CMyGame::OnUpdate()
 	if (distanceToRoss.Length() <= detectionRange && Dot(rossDirection, guardDirection) > 0.5f)
 	{
 		CVector guardPos = m_guard.GetPosition();
-		CVector rossPos = m_npc.GetPosition();
+		CVector rossPos = m_ross.GetPosition();
 
 		for (int y = 0; y < 12; y++)
 		{
@@ -248,15 +396,22 @@ void CMyGame::OnUpdate()
 		}
 	}
 	//detction check
-	if (distanceToRoss.Length() <= detectionRange && Dot(rossDirection, guardDirection) > 0.5f && !wallBlocked)
+	bool rossInGuardZone = m_ross.GetPosition().GetY() <= 350.0f;
+
+	if (rossInGuardZone && distanceToRoss.Length() <= detectionRange && Dot(rossDirection, guardDirection) > 0.5f && !wallBlocked)
 	{
 		m_guardCanSeeRoss = true;
 		m_guardHasSpottedRoss = true;
-		m_guardLastKnownPosition = m_npc.GetPosition();
+		m_guardLastKnownPosition = m_ross.GetPosition();
 	}
 	else
 	{
 		m_guardCanSeeRoss = false;
+	}
+
+	if (!rossInGuardZone && m_guardHasSpottedRoss)
+	{
+		m_guardReturnToPatrol = true;
 	}
 
 	//guard seek movement 
@@ -298,49 +453,46 @@ void CMyGame::OnUpdate()
 	{
 		//return desitination for patrol guard
 		CVector targetPosition;
-		
+
 		if (m_guardReturnToPatrol)
 		{
 			targetPosition = CVector(992, 288);
 		}
 		else if (m_guardCanSeeRoss)
 		{
-			targetPosition = m_npc.GetPosition();
+			targetPosition = m_ross.GetPosition();
 		}
 		else
 		{
 			targetPosition = m_guardLastKnownPosition;
 		}
 
-		CVector desiredVelocity = targetPosition - m_guard.GetPosition();
-		CVector chaseDirection = Normalise(desiredVelocity);
+		CVector direction = Normalise(targetPosition - m_guard.GetPosition());
 
+		m_guard.SetVelocity(direction.GetX() * 140, direction.GetY() * 140);
 
-		m_guard.SetVelocity(chaseDirection.GetX() * 140, chaseDirection.GetY() * 140);
-
-		//changing guards animation when chasing
-		if (fabs(chaseDirection.GetX()) > fabs(chaseDirection.GetY()))
+		if (direction.Length() > 0)
 		{
-			if (chaseDirection.GetX() > 0)
+			if (fabs(direction.GetX()) > fabs(direction.GetY()))
 			{
-				if (m_guardCurrentAnimation != 3)
+				if (direction.GetX() > 0)
 				{
-					m_guard.SetAnimation("guardRight", 4);
-					m_guardCurrentAnimation = 3;
+					if (m_guardCurrentAnimation != 3)
+					{
+						m_guard.SetAnimation("guardRight", 4);
+						m_guardCurrentAnimation = 3;
+					}
+				}
+				else
+				{
+					if (m_guardCurrentAnimation != 4)
+					{
+						m_guard.SetAnimation("guardLeft", 4);
+						m_guardCurrentAnimation = 4;
+					}
 				}
 			}
-			else
-			{
-				if (m_guardCurrentAnimation != 4)
-				{
-					m_guard.SetAnimation("guardLeft", 4);
-					m_guardCurrentAnimation = 4;
-				}
-			}
-		}
-		else
-		{
-			if (chaseDirection.GetY() > 0)
+			else if (direction.GetY() > 0)
 			{
 				if (m_guardCurrentAnimation != 2)
 				{
@@ -357,9 +509,53 @@ void CMyGame::OnUpdate()
 				}
 			}
 		}
+		else
+		{
+			m_guard.SetVelocity(0, 0);
+			m_guard.SetAnimation("guardIdle", 4);
+			m_guardCurrentAnimation = 0;
+		}
 	}
 
+	CVector oldGuardPosition = m_guard.GetPosition();
+
 	m_guard.Update(t);
+
+	CVector newGuardPosition = m_guard.GetPosition();
+
+	float guardX = newGuardPosition.GetX();
+	float guardY = newGuardPosition.GetY();
+
+	int guardTileX = (int)(guardX / 64);
+	int guardTileY = (int)(guardY / 64);
+
+	if (guardX < 0 || guardX >= 1280 || guardY < 0 || guardY >= 768 || m_tileLayout[guardTileY][guardTileX] != ' ')
+	{
+		m_guard.SetPosition(CVector(newGuardPosition.GetX(), oldGuardPosition.GetY()));
+
+		guardX = m_guard.GetPosition().GetX();
+		guardY = m_guard.GetPosition().GetY();
+
+		guardTileX = (int)(guardX / 64);
+		guardTileY = (int)(guardY / 64);
+
+		if (guardX < 0 || guardX >= 1280 || guardY < 0 || guardY >= 768 || m_tileLayout[guardTileY][guardTileX] != ' ')
+		{
+			m_guard.SetPosition(CVector(oldGuardPosition.GetX(), newPosition.GetY()));
+
+			guardX = m_guard.GetPosition().GetX();
+			guardY = m_guard.GetPosition().GetY();
+
+			guardTileX = (int)(guardX / 64);
+			guardTileY = (int)(guardY / 64);
+
+			if (guardX < 0 || guardX >= 1280 || guardY < 0 || guardY >= 768 || m_tileLayout[guardTileY][guardTileX] != ' ')
+			{
+				m_guard.SetPosition(oldGuardPosition);
+			}
+		}
+	}
+
 
 	//guard return to patrol point if looses sight of ross
 	if (!m_guardCanSeeRoss && !m_guardReturnToPatrol && (m_guard.GetPosition() - m_guardLastKnownPosition).Length() <= 20.0f)
@@ -378,7 +574,7 @@ void CMyGame::OnUpdate()
 	}
 
 	//gameover if guard reaches ross
-	if ((m_guard.GetPosition() - m_npc.GetPosition()).Length() <= catchDistance)
+	if ((m_guard.GetPosition() - m_ross.GetPosition()).Length() <= catchDistance)
 	{
 		GameOver();
 	}
@@ -386,15 +582,27 @@ void CMyGame::OnUpdate()
 
 void CMyGame::OnDraw(CGraphics* g)
 {
+	m_background.Draw(g);
+	m_tiles.for_each(&CSprite::Draw, g);
+	/*
 	for (NODE n : m_graph)
 		for (CONNECTION c : n.conlist)
-			g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Black());
-	m_background.Draw(g);
+			g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Red());
 	
-	m_tiles.for_each(&CSprite::Draw, g);
-	m_npc.Draw(g);
+	m_nodes.for_each(&CSprite::Draw, g);
+	*/
+	m_ross.Draw(g);
 	m_guard.Draw(g);
-	
+
+	/*
+	CVector previous = m_guard.GetPosition();
+
+	for (CVector waypoint : m_guardWaypoints)
+	{
+		g->DrawLine(previous, waypoint, CColor::Red());
+		previous = waypoint;
+	}
+	*/
 }
 
 /////////////////////////////////////////////////////
