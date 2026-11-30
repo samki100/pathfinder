@@ -19,6 +19,7 @@ class CMyGame : public CGame
 	CSprite m_ross;					// Ross
 	CSprite m_guard;		
 	CSprite m_guard2;               // Guard
+	CSprite m_keyCard;
 	CSpriteList m_tiles;			// Tiles
 	CSpriteList m_nodes;			// Nodes
 	CSprite m_background;
@@ -34,10 +35,16 @@ class CMyGame : public CGame
 	bool m_left = false;
 	bool m_right = false;
 
-	bool m_guardMovingDown = true;
+	//guard 2 variables
 	bool m_guard2MovingRight = true;
 	int m_guard2CurrentAnimation = -1;
+	bool m_guard2HasSpottedRoss = false;
+	bool m_guard2CanSeeRoss = false;
+	bool m_guard2ReturnToPatrol = false;
+	CVector m_guard2LastKnownPosition;
 
+	//guard 1 variables
+	bool m_guardMovingDown = true;
 	int m_guardCurrentAnimation = -1;
 	bool m_guardHasSpottedRoss = false;
 	CVector m_guardLastKnownPosition;
@@ -45,6 +52,7 @@ class CMyGame : public CGame
 	bool m_guardReturnToPatrol = false;
 	bool m_guardPathCreated = false;
 	CVector m_guardPathTarget;
+
 	int m_currentAnimation = -1;
 
 public:

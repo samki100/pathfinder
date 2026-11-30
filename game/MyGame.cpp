@@ -173,7 +173,8 @@ bool LineBlockedByWall(CVector start, CVector end, char* tileLayout[12])
 CMyGame::CMyGame(void) :
 	m_ross(544, 96, 64, 64, 0),
 	m_guard(992, 288, 64, 64, 0),
-	m_guard2(350, 670, 64, 64, 0),
+	m_guard2(350, 680, 64, 64, 0),
+	m_keyCard(580, 540, "KeyCard.png", CColor::White(), 0),
 	m_background(640, 384, "Area51Background.png", CColor::White(), 0)
 {
 	m_up = false;
@@ -301,6 +302,7 @@ void CMyGame::OnUpdate()
 		dy *= 0.7071f;
 	}
 
+	//ross movement 
 	m_ross.SetVelocity(dx * 200, dy * 200);
 
 	if (dx > 0)
@@ -422,6 +424,66 @@ void CMyGame::OnUpdate()
 		m_guardReturnToPatrol = true;
 	}
 
+	// guard 2 detection code
+
+	float guard2DetectionRange = 250.0f;
+
+	CVector distanceToRoss2 = m_ross.GetPosition() - m_guard2.GetPosition();
+
+	// guard can only spot ross when he's in front of him NOT behind (visability cone)
+	CVector guard2Direction = Normalise(m_guard2.GetVelocity());
+	CVector rossDirection2 = Normalise(distanceToRoss2);
+
+	bool guard2wallBlocked = false;
+
+	if (distanceToRoss2.Length() <= guard2DetectionRange && Dot(rossDirection2, guard2Direction) > 0.5f)
+	{
+		CVector guard2Pos = m_guard2.GetPosition();
+		CVector rossPos = m_ross.GetPosition();
+
+		for (int y = 0; y < 12; y++)
+		{
+			for (int x = 0; x < 20; x++)
+			{
+				if (m_tileLayout[y][x] == 'X')
+				{
+					float left = x * 64;
+					float right = left + 64;
+					float bottom = y * 64;
+					float top = bottom + 64;
+
+					CVector p1(left, bottom);
+					CVector p2(right, bottom);
+					CVector p3(right, top);
+					CVector p4(left, top);
+
+					if (Intersection(guard2Pos, rossPos, p1, p2) || Intersection(guard2Pos, rossPos, p2, p3) || Intersection(guard2Pos, rossPos, p3, p4) || Intersection(guard2Pos, rossPos, p4, p1))
+					{
+						guard2wallBlocked = true;
+					}
+				}
+			}
+		}
+	}
+	// guard 2 detction check
+	bool rossInGuard2Zone = m_ross.GetPosition().GetY() > 350.0f;
+
+	if (!rossInGuard2Zone && m_guard2HasSpottedRoss)
+	{
+		m_guard2ReturnToPatrol = true;
+	}
+
+	if (rossInGuard2Zone && distanceToRoss2.Length() <= guard2DetectionRange && Dot(rossDirection2, guard2Direction) > 0.5f && !guard2wallBlocked)
+	{
+		m_guard2CanSeeRoss = true;
+		m_guard2HasSpottedRoss = true;
+		m_guard2LastKnownPosition = m_ross.GetPosition();
+	}
+	else
+	{
+		m_guard2CanSeeRoss = false;
+	}
+
 	//guard seek movement 
 	if (!m_guardHasSpottedRoss)
 	{
@@ -527,26 +589,177 @@ void CMyGame::OnUpdate()
 
 	CVector oldGuardPosition = m_guard.GetPosition();
 
-	if (m_guard2MovingRight)
-	{
-		m_guard2.SetVelocity(100, 0);
-		m_guard2.SetAnimation("guard2Right", 4);
+	//guard2 patrolling / chase movement
 
-		if (m_guard2.GetPosition().GetX() >= 800)
-			m_guard2MovingRight = false;
+	if (!m_guard2HasSpottedRoss)
+	{
+		if (m_guard2MovingRight)
+		{
+			m_guard2.SetVelocity(100, 0);
+			if (m_guard2CurrentAnimation != 0)
+			{
+				m_guard2.SetAnimation("guard2Right", 8);
+				m_guard2CurrentAnimation = 0;
+			}
+			if (m_guard2.GetPosition().GetX() >= 800)
+			{
+				m_guard2MovingRight = false;
+			}
+		}
+		else
+		{
+			m_guard2.SetVelocity(-100, 0);
+
+			if (m_guard2CurrentAnimation != 1)
+			{
+				m_guard2.SetAnimation("guard2Left", 8);
+				m_guard2CurrentAnimation = 1;
+			}
+			if (m_guard2.GetPosition().GetX() <= 350)
+			{
+				m_guard2MovingRight = true;
+			}
+		}
 	}
 	else
 	{
-		m_guard2.SetVelocity(-100, 0);
-		m_guard2.SetAnimation("guard2Left", 4);
+		CVector targetPosition;
 
-		if (m_guard2.GetPosition().GetX() <= 350)
-			m_guard2MovingRight = true;
+		if (m_guard2ReturnToPatrol)
+		{
+			targetPosition = CVector(350, 680);
+		}
+		else if (m_guard2CanSeeRoss)
+		{
+			targetPosition = m_ross.GetPosition();
+		}
+		else
+		{
+			targetPosition = m_guard2LastKnownPosition;
+		}
+
+		CVector distanceToTarget = targetPosition - m_guard2.GetPosition();
+
+		if (distanceToTarget.Length() > 20.0f)
+		{
+			CVector direction = Normalise(distanceToTarget);
+			m_guard2.SetVelocity(direction.GetX() * 140, direction.GetY() * 140);
+
+			if (fabs(direction.GetX()) > fabs(direction.GetY()))
+			{
+				if (direction.GetX() > 0)
+				{
+					if (m_guard2CurrentAnimation != 0)
+					{
+						m_guard2.SetAnimation("guard2Right", 8);
+						m_guard2CurrentAnimation = 0;
+					}
+				}
+				else
+				{
+					if (m_guard2CurrentAnimation != 1)
+					{
+						m_guard2.SetAnimation("guard2Left", 8);
+						m_guard2CurrentAnimation = 1;
+					}
+				}
+			}
+		}
+		else
+		{
+			m_guard2.SetVelocity(0, 0);
+
+			if (m_guard2CurrentAnimation != 2)
+			{
+				m_guard2.SetAnimation("guard2Idle", 4);
+				m_guard2CurrentAnimation = 2;
+			}
+		}
 	}
+		/*
+			else if (direction.GetY() > 0)
+			{
+				if (m_guardCurrentAnimation != 2)
+				{
+					m_guard.SetAnimation("guardUp", 4);
+					m_guardCurrentAnimation = 2;
+				}
+			}
+			else
+			{
+				if (m_guardCurrentAnimation != 1)
+				{
+					m_guard.SetAnimation("guardDown", 4);
+					m_guardCurrentAnimation = 1;
+				}
+			}
+		}
+		*/
+
+		CVector oldGuard2Position = m_guard2.GetPosition();
 
 	m_guard.Update(t);
 	m_guard2.Update(t);
 
+	//guard 2 return to patrol / wall detection
+
+	CVector newGuard2Position = m_guard2.GetPosition();
+
+	float guard2X = newGuard2Position.GetX();
+	float guard2Y = newGuard2Position.GetY();
+
+	int guard2TileX = (int)(guard2X / 64);
+	int guard2TileY = (int)(guard2Y / 64);
+
+	if (guard2X < 0 || guard2X >= 1280 || guard2Y < 0 || guard2Y >= 768 || m_tileLayout[guard2TileY][guard2TileX] != ' ')
+	{
+		m_guard2.SetPosition(CVector(newGuard2Position.GetX(), oldGuard2Position.GetY()));
+
+		guard2X = m_guard2.GetPosition().GetX();
+		guard2Y = m_guard2.GetPosition().GetY();
+
+		guard2TileX = (int)(guard2X / 64);
+		guard2TileY = (int)(guard2Y / 64);
+
+		if (guard2X < 0 || guard2X >= 1280 || guard2Y < 0 || guard2Y >= 768 || m_tileLayout[guard2TileY][guard2TileX] != ' ')
+		{
+			m_guard2.SetPosition(CVector(oldGuard2Position.GetX(), newGuard2Position.GetY()));
+
+			guard2X = m_guard2.GetPosition().GetX();
+			guard2Y = m_guard2.GetPosition().GetY();
+
+			guard2TileX = (int)(guard2X / 64);
+			guard2TileY = (int)(guard2Y / 64);
+
+			if (guard2X < 0 || guard2X >= 1280 || guard2Y < 0 || guard2Y >= 768 || m_tileLayout[guard2TileY][guard2TileX] != ' ')
+			{
+				m_guard2.SetPosition(oldGuard2Position);
+			}
+		}
+	}
+
+
+	if (!m_guard2CanSeeRoss && !m_guard2ReturnToPatrol && (m_guard2.GetPosition() - m_guard2LastKnownPosition).Length() <= 20.0f)
+	{
+		m_guard2ReturnToPatrol = true;;
+
+	}
+	if (m_guard2ReturnToPatrol && (m_guard2.GetPosition() - CVector(350, 680)).Length() <= 20.0f)
+	{
+		m_guard2ReturnToPatrol = false;
+		m_guard2HasSpottedRoss = false;
+		m_guard2CanSeeRoss = false;
+		m_guard2LastKnownPosition = CVector(0, 0);
+		m_guard2MovingRight = true;
+	}
+
+	//gameover if guard 2 reaches ross
+	if ((m_guard2.GetPosition() - m_ross.GetPosition()).Length() <= catchDistance)
+	{
+		GameOver();
+	}
+
+	// guard 1 wall detection 
 	CVector newGuardPosition = m_guard.GetPosition();
 
 	float guardX = newGuardPosition.GetX();
@@ -617,9 +830,11 @@ void CMyGame::OnDraw(CGraphics* g)
 	
 	m_nodes.for_each(&CSprite::Draw, g);
 	*/
+	m_keyCard.Draw(g);
 	m_ross.Draw(g);
 	m_guard.Draw(g);
 	m_guard2.Draw(g);
+	
 
 	/*
 	CVector previous = m_guard.GetPosition();
