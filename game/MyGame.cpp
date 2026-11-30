@@ -173,6 +173,7 @@ bool LineBlockedByWall(CVector start, CVector end, char* tileLayout[12])
 CMyGame::CMyGame(void) :
 	m_ross(544, 96, 64, 64, 0),
 	m_guard(992, 288, 64, 64, 0),
+	m_guard2(350, 670, 64, 64, 0),
 	m_background(640, 384, "Area51Background.png", CColor::White(), 0)
 {
 	m_up = false;
@@ -192,6 +193,13 @@ CMyGame::CMyGame(void) :
 	m_guard.LoadAnimation("securityGuard.png", "guardUp", CSprite::Sheet(4, 2).Row(0).From(2).To(2));
 	m_guard.LoadAnimation("securityGuard.png", "guardDown", CSprite::Sheet(4, 2).Row(0).From(3).To(3));
 
+	m_guard2.LoadAnimation("securityGuard.png", "guard2Right", CSprite::Sheet(4, 2).Row(1).From(0).To(1));
+	m_guard2.LoadAnimation("securityGuard.png", "guard2Left", CSprite::Sheet(4, 2).Row(1).From(2).To(3));
+	m_guard2.LoadAnimation("securityGuard.png", "guard2Idle", CSprite::Sheet(4, 2).Row(0).From(0).To(1));
+	m_guard2.LoadAnimation("securityGuard.png", "guard2Up", CSprite::Sheet(4, 2).Row(0).From(2).To(2));
+	m_guard2.LoadAnimation("securityGuard.png", "guard2Down", CSprite::Sheet(4, 2).Row(0).From(3).To(3));
+
+	m_guard2.SetAnimation("guard2Idle", 4);
 	m_guard.SetAnimation("guardIdle", 4);
 	m_ross.SetAnimation("idle", 4);
 
@@ -519,7 +527,25 @@ void CMyGame::OnUpdate()
 
 	CVector oldGuardPosition = m_guard.GetPosition();
 
+	if (m_guard2MovingRight)
+	{
+		m_guard2.SetVelocity(100, 0);
+		m_guard2.SetAnimation("guard2Right", 4);
+
+		if (m_guard2.GetPosition().GetX() >= 800)
+			m_guard2MovingRight = false;
+	}
+	else
+	{
+		m_guard2.SetVelocity(-100, 0);
+		m_guard2.SetAnimation("guard2Left", 4);
+
+		if (m_guard2.GetPosition().GetX() <= 350)
+			m_guard2MovingRight = true;
+	}
+
 	m_guard.Update(t);
+	m_guard2.Update(t);
 
 	CVector newGuardPosition = m_guard.GetPosition();
 
@@ -593,6 +619,7 @@ void CMyGame::OnDraw(CGraphics* g)
 	*/
 	m_ross.Draw(g);
 	m_guard.Draw(g);
+	m_guard2.Draw(g);
 
 	/*
 	CVector previous = m_guard.GetPosition();

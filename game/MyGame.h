@@ -17,7 +17,8 @@ struct NODE
 class CMyGame : public CGame
 {
 	CSprite m_ross;					// Ross
-	CSprite m_guard;				// Guard
+	CSprite m_guard;		
+	CSprite m_guard2;               // Guard
 	CSpriteList m_tiles;			// Tiles
 	CSpriteList m_nodes;			// Nodes
 	CSprite m_background;
@@ -32,7 +33,11 @@ class CMyGame : public CGame
 	bool m_down = false;
 	bool m_left = false;
 	bool m_right = false;
+
 	bool m_guardMovingDown = true;
+	bool m_guard2MovingRight = true;
+	int m_guard2CurrentAnimation = -1;
+
 	int m_guardCurrentAnimation = -1;
 	bool m_guardHasSpottedRoss = false;
 	CVector m_guardLastKnownPosition;
