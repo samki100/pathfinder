@@ -175,6 +175,9 @@ CMyGame::CMyGame(void) :
 	m_guard(992, 288, 64, 64, 0),
 	m_guard2(350, 680, 64, 64, 0),
 	m_keyCard(580, 540, "KeyCard.png", CColor::White(), 0),
+	m_exit(1150,35, "exit.png", CColor::White(), 0),
+	m_gameOverScreen(640, 384, "gameOver.png", CColor::White(), 0),
+	m_winScreen(640, 384, "WinScreen.png", CColor::White(), 0),
 	m_background(640, 384, "Area51Background.png", CColor::White(), 0)
 {
 	m_up = false;
@@ -268,16 +271,16 @@ bool CreateGuardPath(vector<NODE>& graph, CVector guardPosition, CVector targetP
 	if (!PathFind(graph, startNode, goalNode, path))
 		return false;
 
-	
-	for (int i = 1; i < path.size(); i++)
-	{
-		waypoints.push_back(graph[path[i]].pos);
-	}
 
-	waypoints.push_back(targetPosition);
-	
-	return true;
-	
+for (int i = 1; i < path.size(); i++)
+{
+	waypoints.push_back(graph[path[i]].pos);
+}
+
+waypoints.push_back(targetPosition);
+
+return true;
+
 }
 
 
@@ -348,9 +351,10 @@ void CMyGame::OnUpdate()
 
 	CVector oldPosition = m_ross.GetPosition();
 
+	//ross update
 	m_ross.Update(t);
 
-
+	//ross wall detection
 	CVector newPosition = m_ross.GetPosition();
 
 	float x = newPosition.GetX();
@@ -363,6 +367,22 @@ void CMyGame::OnUpdate()
 	{
 		m_ross.SetPosition(oldPosition);
 	}
+
+	//check if KeyCard collected by ross
+	if (!m_keyCardCollected && (m_ross.GetPosition() - m_keyCard.GetPosition()).Length() < 40.0f)
+	{
+		m_keyCardCollected = true;
+	}
+	//if ross has keycard and makes it to the exit, gameOver.
+	if ((m_ross.GetPosition() - m_exit.GetPosition()).Length() < 50.0f)
+	{
+		if (m_keyCardCollected)
+		{
+			m_gameOver = false;
+			m_winScreenActive = true;
+		}
+	}
+
 
 	//ross is within range of guard check
 	float detectionRange = 250.0f;
@@ -700,6 +720,7 @@ void CMyGame::OnUpdate()
 
 	m_guard.Update(t);
 	m_guard2.Update(t);
+	m_exit.Update(t);
 
 	//guard 2 return to patrol / wall detection
 
@@ -728,13 +749,13 @@ void CMyGame::OnUpdate()
 			guard2X = m_guard2.GetPosition().GetX();
 			guard2Y = m_guard2.GetPosition().GetY();
 
-			guard2TileX = (int)(guard2X / 64);
-			guard2TileY = (int)(guard2Y / 64);
+guard2TileX = (int)(guard2X / 64);
+guard2TileY = (int)(guard2Y / 64);
 
-			if (guard2X < 0 || guard2X >= 1280 || guard2Y < 0 || guard2Y >= 768 || m_tileLayout[guard2TileY][guard2TileX] != ' ')
-			{
-				m_guard2.SetPosition(oldGuard2Position);
-			}
+if (guard2X < 0 || guard2X >= 1280 || guard2Y < 0 || guard2Y >= 768 || m_tileLayout[guard2TileY][guard2TileX] != ' ')
+{
+	m_guard2.SetPosition(oldGuard2Position);
+}
 		}
 	}
 
@@ -756,7 +777,7 @@ void CMyGame::OnUpdate()
 	//gameover if guard 2 reaches ross
 	if ((m_guard2.GetPosition() - m_ross.GetPosition()).Length() <= catchDistance)
 	{
-		GameOver();
+		m_gameOver = true;
 	}
 
 	// guard 1 wall detection 
@@ -800,9 +821,9 @@ void CMyGame::OnUpdate()
 	if (!m_guardCanSeeRoss && !m_guardReturnToPatrol && (m_guard.GetPosition() - m_guardLastKnownPosition).Length() <= 20.0f)
 	{
 		m_guardReturnToPatrol = true;;
-		
+
 	}
-	if (m_guardReturnToPatrol && (m_guard.GetPosition() - CVector(992, 288)).Length() <= 15.0f)	
+	if (m_guardReturnToPatrol && (m_guard.GetPosition() - CVector(992, 288)).Length() <= 15.0f)
 	{
 		m_guardReturnToPatrol = false;
 		m_guardHasSpottedRoss = false;
@@ -815,12 +836,23 @@ void CMyGame::OnUpdate()
 	//gameover if guard reaches ross
 	if ((m_guard.GetPosition() - m_ross.GetPosition()).Length() <= catchDistance)
 	{
-		GameOver();
+		m_gameOver = true;
 	}
 }
 
 void CMyGame::OnDraw(CGraphics* g)
 {
+	if (m_gameOver)
+	{
+		m_gameOverScreen.Draw(g);
+		return;
+	}
+	if (m_winScreenActive)
+	{
+		m_winScreen.Draw(g);
+		return;
+	}
+
 	m_background.Draw(g);
 	m_tiles.for_each(&CSprite::Draw, g);
 	/*
@@ -830,12 +862,17 @@ void CMyGame::OnDraw(CGraphics* g)
 	
 	m_nodes.for_each(&CSprite::Draw, g);
 	*/
-	m_keyCard.Draw(g);
+
+	if (!m_keyCardCollected)
+	{
+		m_keyCard.Draw(g);
+	}
+	
+	m_exit.Draw(g);
 	m_ross.Draw(g);
 	m_guard.Draw(g);
 	m_guard2.Draw(g);
 	
-
 	/*
 	CVector previous = m_guard.GetPosition();
 
@@ -897,6 +934,37 @@ void CMyGame::OnDisplayMenu()
 // as a second phase after a menu or a welcome screen
 void CMyGame::OnStartGame()
 {
+	m_gameOver = false;
+	m_keyCardCollected = false;
+
+	m_ross.SetPosition(CVector(544, 96));
+	m_ross.SetVelocity(0, 0);
+
+	m_guard.SetPosition(CVector(992, 288));
+	m_guard.SetVelocity(0, 0);
+	m_guardHasSpottedRoss = false;
+	m_guardCanSeeRoss = false;
+	m_guardReturnToPatrol = false;
+	m_guardLastKnownPosition = CVector(0, 0);
+	m_guardMovingDown = true;
+
+	m_guard2.SetPosition(CVector(350, 680));
+	m_guard2.SetVelocity(0, 0);
+	m_guard2HasSpottedRoss = false;
+	m_guard2CanSeeRoss = false;
+	m_guard2ReturnToPatrol = false;
+	m_guard2LastKnownPosition = CVector(0, 0);
+	m_guard2MovingRight = true;
+
+	m_currentAnimation = -1;
+	m_ross.SetAnimation("Idle", 4);
+	m_guard.SetAnimation("guardIdle", 4);
+	m_guard2.SetAnimation("guard2Idle", 4);
+
+	m_up = false;
+	m_down = false;
+	m_left = false;
+	m_right = false;
 }
 
 // called when a new level started - first call for nLevel = 1
@@ -921,10 +989,24 @@ void CMyGame::OnKeyDown(SDLKey sym, SDLMod mod, Uint16 unicode)
 {
 	if (sym == SDLK_F4 && (mod & (KMOD_LALT | KMOD_RALT)))
 		StopGame();
+
 	if (sym == SDLK_SPACE)
-		PauseGame();
+	{
+		if (m_gameOver || m_winScreenActive)
+		{
+			m_gameOver = false;
+			m_winScreenActive = false;
+			NewGame();
+		}
+		else
+		{
+			PauseGame();
+		}
+	}
 	if (sym == SDLK_F2)
 		NewGame();
+
+	
 
 	if (sym == SDLK_UP) m_up = true;
 	if (sym == SDLK_DOWN) m_down = true;
